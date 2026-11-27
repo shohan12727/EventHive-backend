@@ -77,9 +77,67 @@ const getSingleEvent = async (req: Request, res: Response) => {
 
 
 
+const updateEvent = async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const result = await eventService.updateEventFromDB(req.body, id as string);
+    // console.log(result);
+
+    if (result.rowCount === 0) {
+      res.status(404).json({
+        success: false,
+        message: "Event not found!!",
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+      message: "Event updated successfully!",
+      data: result.rows[0],
+    });
+  } catch (error: any) {
+    res.status(500).json({
+      success: false,
+      message: error?.message,
+      error: error,
+    });
+  }
+};
+
+
+const deleteEvent = async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const result = await eventService.deleteEventFromDB(id as string);
+    // console.log(result);
+
+    if (result.rowCount === 0) {
+      res.status(404).json({
+        success: false,
+        message: "Event not found!!",
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+      message: "Event deleted successfully!",
+      // data: result.rows[0],
+    });
+  } catch (error: any) {
+    res.status(500).json({
+      success: false,
+      message: error?.message,
+      error: error,
+    });
+  }
+};
+
+
 
 export const eventController = {
     createEvent,
     getAllEvents,
-    getSingleEvent
+    getSingleEvent,
+    updateEvent,
+    deleteEvent
 }
