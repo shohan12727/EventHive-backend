@@ -28,6 +28,58 @@ const createEvent = async (req: Request, res: Response) => {
 };
 
 
+
+const getAllEvents = async (req: Request, res: Response) => {
+
+    try {
+        const result = await eventService.getAllEventsFromDb();
+        res.status(200).json({
+            success: true,
+            message: "Events retrieved successfully!",
+            data: result.rows,
+        });
+    } catch (error: any) {
+        res.status(500).json({
+            success: false,
+            message: error?.message,
+            error: error,
+        });
+    }
+};
+
+
+const getSingleEvent = async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params; // req.params.id
+    const result = await eventService.getSingleEventFromDB(id as string);
+    // console.log(result);
+
+    if (result.rowCount === 0) {
+      res.status(404).json({
+        success: false,
+        message: "User not found!!",
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+      message: "Event retrived successfully!",
+      data: result.rows[0],
+    });
+  } catch (error: any) {
+    res.status(500).json({
+      success: false,
+      message: error?.message,
+      error: error,
+    });
+  }
+};
+
+
+
+
 export const eventController = {
     createEvent,
+    getAllEvents,
+    getSingleEvent
 }
