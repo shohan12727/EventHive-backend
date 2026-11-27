@@ -1,3 +1,8 @@
 need to work more on database schema, try to implement JOIN 
 
 environment variable:  JWT_EXPIRES_IN 
+
+
+role er code ki middleware a korte hobe 
+
+do i need to delete the event as well if i delete the user ? 
