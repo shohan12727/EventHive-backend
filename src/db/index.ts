@@ -55,8 +55,8 @@ export const initDB = async () => {
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             );    
             `);
-            
-            console.log("Database connected...")
+
+        console.log("Database connected...")
 
     } catch (error) {
         console.log(error);

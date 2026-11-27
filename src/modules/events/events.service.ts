@@ -202,13 +202,13 @@ const updateEventFromDB = async (payload: any, id: string) => {
 
 
 const deleteEventFromDB = async (id: string) => {
-  const result = await pool.query(
-    `
+    const result = await pool.query(
+        `
     DELETE FROM events WHERE id=$1  
       `,
-    [id],
-  );
-  return result;
+        [id],
+    );
+    return result;
 };
 
 

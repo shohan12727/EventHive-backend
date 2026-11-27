@@ -9,7 +9,7 @@ router.post("/", authenticate, authorizeRole("organizer"), eventController.creat
 router.get("/", eventController.getAllEvents);
 router.get("/:id", eventController.getSingleEvent);
 router.patch("/:id", authenticate, authorizeRole("organizer"), eventController.updateEvent);
-router.delete("/:id",authenticate, authorizeRole("organizer"), eventController.deleteEvent);
+router.delete("/:id", authenticate, authorizeRole("organizer"), eventController.deleteEvent);
 
 
 export const eventRouter = router;

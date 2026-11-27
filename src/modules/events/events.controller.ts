@@ -2,28 +2,28 @@ import type { Request, Response } from "express"
 import { eventService } from "./events.service";
 
 const createEvent = async (req: Request, res: Response) => {
-    try {
-        if (!req.user) {
-            return res.status(401).json({
-                success: false,
-                message: "Unauthorized",
-            });
-        }
-
-        const result = await eventService.createEventIntoDb(req.body, req.user.id);
-
-        res.status(201).json({
-            success: true,
-            message: "Event created successfully",
-            data: result.rows[0],
-        })
-    } catch (error: any) {
-        res.status(500).json({
-            success: false,
-            message: error?.message,
-            error: error,
-        });
+  try {
+    if (!req.user) {
+      return res.status(401).json({
+        success: false,
+        message: "Unauthorized",
+      });
     }
+
+    const result = await eventService.createEventIntoDb(req.body, req.user.id);
+
+    res.status(201).json({
+      success: true,
+      message: "Event created successfully",
+      data: result.rows[0],
+    })
+  } catch (error: any) {
+    res.status(500).json({
+      success: false,
+      message: error?.message,
+      error: error,
+    });
+  }
 
 };
 
@@ -31,20 +31,20 @@ const createEvent = async (req: Request, res: Response) => {
 
 const getAllEvents = async (req: Request, res: Response) => {
 
-    try {
-        const result = await eventService.getAllEventsFromDb();
-        res.status(200).json({
-            success: true,
-            message: "Events retrieved successfully!",
-            data: result.rows,
-        });
-    } catch (error: any) {
-        res.status(500).json({
-            success: false,
-            message: error?.message,
-            error: error,
-        });
-    }
+  try {
+    const result = await eventService.getAllEventsFromDb();
+    res.status(200).json({
+      success: true,
+      message: "Events retrieved successfully!",
+      data: result.rows,
+    });
+  } catch (error: any) {
+    res.status(500).json({
+      success: false,
+      message: error?.message,
+      error: error,
+    });
+  }
 };
 
 
@@ -135,9 +135,9 @@ const deleteEvent = async (req: Request, res: Response) => {
 
 
 export const eventController = {
-    createEvent,
-    getAllEvents,
-    getSingleEvent,
-    updateEvent,
-    deleteEvent
+  createEvent,
+  getAllEvents,
+  getSingleEvent,
+  updateEvent,
+  deleteEvent
 }
