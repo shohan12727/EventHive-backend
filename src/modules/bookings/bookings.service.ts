@@ -1,7 +1,7 @@
-
 import { pool } from "../../db";
 
 // Create booking
+
 const createBookingIntoDB = async (
     payload: {
         event_id: number;
@@ -165,6 +165,152 @@ const createBookingIntoDB = async (
     return booking.booking;
 };
 
+
+// get all booking
+
+
+const getAllBookingFromDB = async (userId: number) => {
+
+    const result = await pool.query(
+        `
+        SELECT
+            b.id,
+            json_build_object(
+                'id', e.id,
+                'title', e.title,
+                'date', e.date,
+                'location', e.location
+            ) AS event,
+            b.tickets_booked,
+            b.total_price,
+            b.status,
+            b.created_at
+        FROM bookings AS b
+        JOIN events AS e
+            ON b.event_id = e.id
+        WHERE b.attendee_id = $1
+        ORDER BY b.created_at DESC
+        `,
+        [userId]
+    );
+
+    return result;
+};
+
+
+//cancel booking 
+
+const cancelBookingFromDB = async (bookingId: number, userId: number) => {
+
+    // 1. Validate booking ID
+    if (!Number.isInteger(bookingId) || bookingId <= 0) {
+        throw Object.assign(new Error("Invalid booking ID"), {
+            statusCode: 400,
+        });
+    }
+
+    const client = await pool.connect();
+
+    try {
+
+        await client.query("BEGIN");
+
+        // 2. Find booking and its associated event
+        const bookingResult = await client.query(
+            `
+            SELECT
+                b.id,
+                b.event_id,
+                b.attendee_id,
+                b.tickets_booked,
+                b.total_price,
+                b.status,
+                e.date
+            FROM bookings AS b
+            JOIN events AS e
+                ON b.event_id = e.id
+            WHERE b.id = $1
+            FOR UPDATE OF b, e
+            `,
+            [bookingId]
+        );
+
+        // 3. Check whether booking exists
+        if (bookingResult.rows.length === 0) {
+            throw Object.assign(new Error("Booking not found"), {
+                statusCode: 404,
+            });
+        }
+
+        const booking = bookingResult.rows[0];
+
+        // 4. Check booking ownership
+        if (booking.attendee_id !== userId) {
+            throw Object.assign(new Error("You are not authorized to cancel this booking"), {
+                statusCode: 403,
+            });
+        }
+
+        // 5. Check whether already cancelled
+        if (booking.status === "cancelled") {
+            throw Object.assign(new Error("Booking is already cancelled"), {
+                statusCode: 409,
+            });
+        }
+
+        // 6. Check whether event has already started
+        if (new Date(booking.date).getTime() <= Date.now()) {
+            throw Object.assign(new Error("Cannot cancel booking after the event has started"), {
+                statusCode: 400,
+            });
+        }
+
+        // 7. Update booking status
+        const updatedBooking = await client.query(
+            `
+            UPDATE bookings
+            SET
+                status = 'cancelled',
+                updated_at = NOW()
+            WHERE id = $1
+            RETURNING *
+            `,
+            [bookingId]
+        );
+
+        // 8. Restore available seats
+        await client.query(
+            `
+            UPDATE events
+            SET
+                available_seats = available_seats + $1,
+                updated_at = NOW()
+            WHERE id = $2
+            `,
+            [booking.tickets_booked, booking.event_id]
+        );
+
+        await client.query("COMMIT");
+
+        return updatedBooking;
+
+    } catch (error) {
+
+        await client.query("ROLLBACK");
+
+        throw error;
+
+    } finally {
+
+        client.release();
+
+    }
+};
+
+
+
 export const bookingService = {
     createBookingIntoDB,
+    getAllBookingFromDB,
+    cancelBookingFromDB
 };
