@@ -161,7 +161,7 @@ Database integrity is maintained using primary keys, foreign keys, unique constr
 
 ## 🎤 Technical Interview Video
 
-**JWT Authentication Flow** [Watch Here](https://youtu.be/Olaj1vTdlV4?si=QKYxQwrCiyndA8A0)
+**JWT Authentication Flow** [Watch Here](https://youtu.be/6M577ctaO94?si=PNfUveKmIsMk9hWH)
 
 **SQL Injection & Parameterized Queries** [Watch Here](https://youtu.be/Olaj1vTdlV4?si=WBlhdP2u9lzbqzER)
 
