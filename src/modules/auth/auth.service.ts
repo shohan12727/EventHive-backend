@@ -3,19 +3,9 @@ import jwt, { type SignOptions } from "jsonwebtoken";
 import { pool } from "../../db";
 import config from "../../config";
 import type { LoginUser, SignupInput, ValidationError } from "../../types/type";
+import { AppError } from "../../utils/AppError";
 
 
-export class AppError extends Error {
-    statusCode: number;
-    errors: ValidationError[] | undefined;
-
-    constructor(message: string, statusCode: number, errors?: ValidationError[]) {
-        super(message);
-        this.name = "AppError";
-        this.statusCode = statusCode;
-        this.errors = errors;
-    }
-}
 
 const signupUser = async (body: SignupInput) => {
 

@@ -89,7 +89,7 @@ var initDB = async () => {
   }
 };
 
-// src/modules/auth/auth.service.ts
+// src/utils/AppError.ts
 var AppError = class extends Error {
   statusCode;
   errors;
@@ -97,9 +97,14 @@ var AppError = class extends Error {
     super(message);
     this.name = "AppError";
     this.statusCode = statusCode;
-    this.errors = errors;
+    if (errors) {
+      this.errors = errors;
+    }
+    Error.captureStackTrace(this, this.constructor);
   }
 };
+
+// src/modules/auth/auth.service.ts
 var signupUser = async (body) => {
   const { name, email, password } = body;
   const role = body.role ?? "attendee";
@@ -222,23 +227,12 @@ var signup = async (req, res) => {
   });
 };
 var login = async (req, res) => {
-  try {
-    const result = await authService.loginUser(req.body);
-    res.status(200).json({
-      success: true,
-      message: "Login successful",
-      data: result
-    });
-  } catch (error) {
-    if (!(error instanceof AppError)) {
-      throw error;
-    }
-    res.status(error.statusCode).json({
-      success: false,
-      message: error.message,
-      ...error.errors ? { errors: error.errors } : {}
-    });
-  }
+  const result = await authService.loginUser(req.body);
+  return res.status(200).json({
+    success: true,
+    message: "Login successful",
+    data: result
+  });
 };
 var authController = {
   signup,
@@ -291,6 +285,36 @@ var createEventIntoDb = async (payload, organizerId) => {
     total_seats,
     price
   } = payload;
+  const errors = [];
+  for (const field of ["title", "description", "category", "date", "location"]) {
+    if (typeof payload[field] !== "string" || !payload[field].trim()) {
+      errors.push({
+        field,
+        message: `${field} is required`
+      });
+    }
+  }
+  if (!Number.isInteger(total_seats) || total_seats <= 0) {
+    errors.push({
+      field: "total_seats",
+      message: "Total seats must be a positive integer"
+    });
+  }
+  if (typeof price !== "number" || !Number.isFinite(price) || price < 0) {
+    errors.push({
+      field: "price",
+      message: "Price must be a non-negative number"
+    });
+  }
+  if (typeof date !== "string" || !Number.isFinite(Date.parse(date))) {
+    errors.push({
+      field: "date",
+      message: "Valid date is required"
+    });
+  }
+  if (errors.length > 0) {
+    throw new AppError("Validation Error", 400, errors);
+  }
   const result = await pool.query(
     `
         INSERT INTO events (
@@ -304,135 +328,240 @@ var createEventIntoDb = async (payload, organizerId) => {
             price,
             organizer_id
         )
-        VALUES ($1, $2, $3, $4, $5, $6, $6, $7, $8)
+        VALUES ($1,$2,$3,$4,$5,$6,$6,$7,$8)
         RETURNING *
         `,
     [
-      title,
-      description,
-      category,
+      title.trim(),
+      description.trim(),
+      category.trim(),
       date,
-      location,
+      location.trim(),
       total_seats,
       price,
       organizerId
     ]
   );
-  return result;
+  return result.rows[0];
 };
-var getAllEventsFromDb = async () => {
-  const result = await pool.query(`
-    SELECT * FROM events  
-      `);
+var getAllEventsFromDb = async (search) => {
+  const result = await pool.query(
+    `
+        SELECT *
+        FROM events
+        WHERE
+            $1::text IS NULL
+            OR title ILIKE $1
+            OR description ILIKE $1
+        ORDER BY created_at DESC
+        `,
+    [search ? `%${search}%` : null]
+  );
   return result;
 };
 var getSingleEventFromDB = async (id) => {
   const result = await pool.query(
     `
-    SELECT
-      e.id,
-      e.title,
-      e.description,
-      e.category,
-      e.date,
-      e.location,
-      e.total_seats,
-      e.available_seats,
-      e.price,
-      e.organizer_id,
-      json_build_object(
-        'id', u.id,
-        'name', u.name,
-        'email', u.email
-      ) AS organizer,
-      e.created_at,
-      e.updated_at
-    FROM events e
-    JOIN users u ON u.id = e.organizer_id
-    WHERE e.id = $1
-    `,
+        SELECT
+            e.id,
+            e.title,
+            e.description,
+            e.category,
+            e.date,
+            e.location,
+            e.total_seats,
+            e.available_seats,
+            e.price,
+            e.organizer_id,
+            json_build_object(
+                'id', u.id,
+                'name', u.name,
+                'email', u.email
+            ) AS organizer,
+            e.created_at,
+            e.updated_at
+        FROM events e
+        JOIN users u ON u.id = e.organizer_id
+        WHERE e.id = $1
+        `,
     [id]
   );
   return result;
 };
-var updateEventFromDB = async (payload, id) => {
-  const {
-    title,
-    description,
-    category,
-    date,
-    location,
-    total_seats,
-    price
-  } = payload;
-  const eventResult = await pool.query(
-    `SELECT id FROM events WHERE id = $1`,
-    [id]
-  );
-  if (eventResult.rows.length === 0) {
-    throw new Error("Event not found");
-  }
-  const fields = {
-    title,
-    description,
-    category,
-    date,
-    location,
-    total_seats,
-    price
-  };
-  const setParts = [];
-  const values = [];
-  for (const [key, value] of Object.entries(fields)) {
-    if (value !== void 0) {
-      values.push(value);
+var updateEventFromDB = async (payload, id, organizerId) => {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const eventResult = await client.query(
+      `
+            SELECT id, organizer_id
+            FROM events
+            WHERE id = $1
+            FOR UPDATE
+            `,
+      [id]
+    );
+    if (eventResult.rows.length === 0) {
+      throw new AppError("Event not found", 404);
+    }
+    if (eventResult.rows[0].organizer_id !== organizerId) {
+      throw new AppError(
+        "You are not authorized to update this event",
+        403
+      );
+    }
+    const allowedFields = [
+      "title",
+      "description",
+      "category",
+      "date",
+      "location",
+      "total_seats",
+      "price"
+    ];
+    const fields = Object.entries(payload).filter(
+      ([key, value]) => allowedFields.includes(key) && value !== void 0
+    );
+    if (fields.length === 0) {
+      throw new AppError(
+        "At least one field is required",
+        400
+      );
+    }
+    const errors = [];
+    for (const [key, value] of fields) {
+      if (["title", "description", "category", "location"].includes(key) && (typeof value !== "string" || !value.trim())) {
+        errors.push({
+          field: key,
+          message: `${key} cannot be empty`
+        });
+      }
+      if (key === "total_seats" && (!Number.isInteger(value) || Number(value) <= 0)) {
+        errors.push({
+          field: key,
+          message: "Total seats must be a positive integer"
+        });
+      }
+      if (key === "price" && (typeof value !== "number" || !Number.isFinite(value) || value < 0)) {
+        errors.push({
+          field: key,
+          message: "Price must be non-negative"
+        });
+      }
+      if (key === "date" && (typeof value !== "string" || !Number.isFinite(Date.parse(value)))) {
+        errors.push({
+          field: key,
+          message: "Valid date is required"
+        });
+      }
+    }
+    if (errors.length > 0) {
+      throw new AppError("Validation Error", 400, errors);
+    }
+    const setParts = [];
+    const values = [];
+    for (const [key, value] of fields) {
+      values.push(
+        typeof value === "string" ? value.trim() : value
+      );
       setParts.push(`${key} = $${values.length}`);
     }
-  }
-  if (total_seats !== void 0) {
-    const soldResult = await pool.query(
+    const totalSeats = payload.total_seats;
+    if (totalSeats !== void 0) {
+      const soldResult = await client.query(
+        `
+                SELECT COALESCE(SUM(tickets_booked), 0) AS sold
+                FROM bookings
+                WHERE event_id = $1
+                AND status = 'confirmed'
+                `,
+        [id]
+      );
+      const sold = Number(soldResult.rows[0].sold);
+      if (totalSeats < sold) {
+        throw new AppError(
+          "Total seats cannot be lower than tickets already sold",
+          400
+        );
+      }
+      const availableSeats = totalSeats - sold;
+      values.push(availableSeats);
+      setParts.push(
+        `available_seats = $${values.length}`
+      );
+    }
+    setParts.push("updated_at = NOW()");
+    values.push(id);
+    const result = await client.query(
       `
-            SELECT COALESCE(SUM(tickets_booked), 0) AS sold
+            UPDATE events
+            SET ${setParts.join(", ")}
+            WHERE id = $${values.length}
+            RETURNING *
+            `,
+      values
+    );
+    await client.query("COMMIT");
+    return result;
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+};
+var deleteEventFromDB = async (id, organizerId) => {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const eventResult = await client.query(
+      `
+            SELECT id, organizer_id
+            FROM events
+            WHERE id = $1
+            FOR UPDATE
+            `,
+      [id]
+    );
+    if (eventResult.rows.length === 0) {
+      throw new AppError("Event not found", 404);
+    }
+    if (eventResult.rows[0].organizer_id !== organizerId) {
+      throw new AppError(
+        "You are not authorized to delete this event",
+        403
+      );
+    }
+    const bookingResult = await client.query(
+      `
+            SELECT COUNT(*)::int AS count
             FROM bookings
             WHERE event_id = $1
             AND status = 'confirmed'
             `,
       [id]
     );
-    const sold = Number(soldResult.rows[0].sold);
-    if (total_seats < sold) {
-      throw new Error(
-        `Cannot reduce total seats below tickets already sold (${sold})`
+    if (bookingResult.rows[0].count > 0) {
+      throw new AppError(
+        "Cannot delete event with confirmed bookings",
+        400
       );
     }
-    const availableSeats = total_seats - sold;
-    values.push(availableSeats);
-    setParts.push(`available_seats = $${values.length}`);
+    await client.query(
+      `
+            DELETE FROM events
+            WHERE id = $1
+            `,
+      [id]
+    );
+    await client.query("COMMIT");
+    return true;
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
   }
-  if (setParts.length === 0) {
-    throw new Error("At least one field is required");
-  }
-  setParts.push(`updated_at = NOW()`);
-  values.push(id);
-  const result = await pool.query(
-    `
-        UPDATE events
-        SET ${setParts.join(", ")}
-        WHERE id = $${values.length}
-        RETURNING *
-        `,
-    values
-  );
-  return result;
-};
-var deleteEventFromDB = async (id) => {
-  const result = await pool.query(
-    `
-    DELETE FROM events WHERE id=$1  
-      `,
-    [id]
-  );
-  return result;
 };
 var eventService = {
   createEventIntoDb,
@@ -443,112 +572,78 @@ var eventService = {
 };
 
 // src/modules/events/events.controller.ts
-var createEvent = async (req, res) => {
-  try {
-    if (!req.user) {
-      return res.status(401).json({
-        success: false,
-        message: "Unauthorized"
-      });
-    }
-    const result = await eventService.createEventIntoDb(req.body, req.user.id);
-    res.status(201).json({
-      success: true,
-      message: "Event created successfully",
-      data: result.rows[0]
-    });
-  } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error?.message,
-      error
-    });
+var parseEventId = (id) => {
+  const parsedId = Number(id);
+  if (!Number.isInteger(parsedId) || parsedId <= 0) {
+    throw new AppError("Invalid event ID", 400);
   }
+  return parsedId;
+};
+var createEvent = async (req, res) => {
+  if (!req.user) {
+    throw new AppError("Unauthorized", 401);
+  }
+  const result = await eventService.createEventIntoDb(
+    req.body,
+    req.user.id
+  );
+  return res.status(201).json({
+    success: true,
+    message: "Event created successfully",
+    data: result
+  });
 };
 var getAllEvents = async (req, res) => {
-  try {
-    const result = await eventService.getAllEventsFromDb();
-    res.status(200).json({
-      success: true,
-      message: "Events retrieved successfully!",
-      data: result.rows
-    });
-  } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error?.message,
-      error
-    });
-  }
+  const search = typeof req.query.search === "string" ? req.query.search.trim() : void 0;
+  const result = await eventService.getAllEventsFromDb(search);
+  return res.status(200).json({
+    success: true,
+    message: "Events retrieved successfully",
+    data: result.rows
+  });
 };
 var getSingleEvent = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const result = await eventService.getSingleEventFromDB(id);
-    if (result.rowCount === 0) {
-      res.status(404).json({
-        success: false,
-        message: "User not found!!"
-      });
-    }
-    res.status(200).json({
-      success: true,
-      message: "Event retrived successfully!",
-      data: result.rows[0]
-    });
-  } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error?.message,
-      error
-    });
+  const id = parseEventId(req.params.id);
+  const result = await eventService.getSingleEventFromDB(id);
+  if (result.rows.length === 0) {
+    throw new AppError("Event not found", 404);
   }
+  return res.status(200).json({
+    success: true,
+    message: "Event retrieved successfully",
+    data: result.rows[0]
+  });
 };
 var updateEvent = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const result = await eventService.updateEventFromDB(req.body, id);
-    if (result.rowCount === 0) {
-      res.status(404).json({
-        success: false,
-        message: "Event not found!!"
-      });
-    }
-    res.status(200).json({
-      success: true,
-      message: "Event updated successfully!",
-      data: result.rows[0]
-    });
-  } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error?.message,
-      error
-    });
+  if (!req.user) {
+    throw new AppError("Unauthorized", 401);
   }
+  const id = parseEventId(req.params.id);
+  const result = await eventService.updateEventFromDB(
+    req.body,
+    id,
+    req.user.id
+  );
+  return res.status(200).json({
+    success: true,
+    message: "Event updated successfully",
+    data: result.rows[0]
+  });
 };
 var deleteEvent = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const result = await eventService.deleteEventFromDB(id);
-    if (result.rowCount === 0) {
-      res.status(404).json({
-        success: false,
-        message: "Event not found!!"
-      });
-    }
-    res.status(200).json({
-      success: true,
-      message: "Event deleted successfully!"
-      // data: result.rows[0],
-    });
-  } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error?.message,
-      error
-    });
+  if (!req.user) {
+    throw new AppError("Unauthorized", 401);
   }
+  const id = parseEventId(req.params.id);
+  await eventService.deleteEventFromDB(
+    id,
+    req.user.id
+  );
+  return res.status(200).json({
+    success: true,
+    message: "Event deleted successfully",
+    data: null
+  });
 };
 var eventController = {
   createEvent,
@@ -728,9 +823,7 @@ var createBookingIntoDB = async (payload, attendee_id) => {
   );
   const booking = result.rows[0];
   if (booking.outcome === "not_found") {
-    const error = new Error("Event not found");
-    error.statusCode = 404;
-    throw error;
+    throw new AppError("Event not found", 404);
   }
   if (booking.outcome === "own_event") {
     const error = new Error(
@@ -873,58 +966,46 @@ var bookingService = {
 
 // src/modules/bookings/bookings.controller.ts
 var bookingTicket = async (req, res) => {
-  try {
-    const result = await bookingService.createBookingIntoDB(
-      req.body,
-      req.user.id
-    );
-    res.status(201).json({
-      success: true,
-      message: "Tickets booked successfully",
-      data: result
-    });
-  } catch (error) {
-    res.status(error.statusCode || 500).json({
-      success: false,
-      message: error.message,
-      error
-    });
+  if (!req.user) {
+    throw new AppError("Unauthorized", 401);
   }
+  const result = await bookingService.createBookingIntoDB(
+    req.body,
+    req.user.id
+  );
+  return res.status(201).json({
+    success: true,
+    message: "Tickets booked successfully",
+    data: result
+  });
 };
 var getAllBookings = async (req, res) => {
-  try {
-    const result = await bookingService.getAllBookingFromDB(req.user.id);
-    res.status(200).json({
-      success: true,
-      message: "Bookings retrieved successfully!",
-      data: result.rows
-    });
-  } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error?.message,
-      error
-    });
+  if (!req.user) {
+    throw new AppError("Unauthorized", 401);
   }
+  const result = await bookingService.getAllBookingFromDB(
+    req.user.id
+  );
+  return res.status(200).json({
+    success: true,
+    message: "Bookings retrieved successfully",
+    data: result.rows
+  });
 };
 var cancelBookings = async (req, res) => {
-  try {
-    const result = await bookingService.cancelBookingFromDB(
-      Number(req.params.id),
-      req.user.id
-    );
-    res.status(200).json({
-      success: true,
-      message: "Booking cancelled successfully",
-      data: result.rows
-    });
-  } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error?.message,
-      error
-    });
+  if (!req.user) {
+    throw new AppError("Unauthorized", 401);
   }
+  const id = Number(req.params.id);
+  const result = await bookingService.cancelBookingFromDB(
+    id,
+    req.user.id
+  );
+  return res.status(200).json({
+    success: true,
+    message: "Booking cancelled successfully",
+    data: result.rows[0]
+  });
 };
 var bookingController = {
   bookingTicket,

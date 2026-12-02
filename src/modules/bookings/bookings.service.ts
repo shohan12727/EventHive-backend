@@ -1,5 +1,6 @@
 import { pool } from "../../db";
 import type { CreateBookingPayload } from "../../types/type";
+import { AppError } from "../../utils/AppError";
 
 // Create booking
 
@@ -122,9 +123,7 @@ const createBookingIntoDB = async (
 
     // 4. Handle business errors
     if (booking.outcome === "not_found") {
-        const error: any = new Error("Event not found");
-        error.statusCode = 404;
-        throw error;
+       throw new AppError("Event not found", 404);
     }
 
     if (booking.outcome === "own_event") {

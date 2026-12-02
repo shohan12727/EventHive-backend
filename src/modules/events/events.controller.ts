@@ -1,143 +1,125 @@
-import type { Request, Response } from "express"
-import { eventService } from "./events.service";
 
-const createEvent = async (req: Request, res: Response) => {
-  try {
-    if (!req.user) {
-      return res.status(401).json({
-        success: false,
-        message: "Unauthorized",
-      });
+import type { Request, Response } from "express";
+import { eventService } from "./events.service";
+import { AppError } from "../../utils/AppError";
+
+const parseEventId = (id: string): number => {
+    const parsedId = Number(id);
+
+    if (!Number.isInteger(parsedId) || parsedId <= 0) {
+        throw new AppError("Invalid event ID", 400);
     }
 
-    const result = await eventService.createEventIntoDb(req.body, req.user.id);
-
-    res.status(201).json({
-      success: true,
-      message: "Event created successfully",
-      data: result.rows[0],
-    })
-  } catch (error: any) {
-    res.status(500).json({
-      success: false,
-      message: error?.message,
-      error: error,
-    });
-  }
-
+    return parsedId;
 };
 
 
+// CREATE EVENT
+const createEvent = async (req: Request, res: Response) => {
 
+    if (!req.user) {
+        throw new AppError("Unauthorized", 401);
+    }
+
+    const result = await eventService.createEventIntoDb(
+        req.body,
+        req.user.id
+    );
+
+    return res.status(201).json({
+        success: true,
+        message: "Event created successfully",
+        data: result
+    });
+};
+
+
+// GET ALL EVENTS + SEARCH
 const getAllEvents = async (req: Request, res: Response) => {
 
-  try {
-    const result = await eventService.getAllEventsFromDb();
-    res.status(200).json({
-      success: true,
-      message: "Events retrieved successfully!",
-      data: result.rows,
+    const search =
+        typeof req.query.search === "string"
+            ? req.query.search.trim()
+            : undefined;
+
+    const result = await eventService.getAllEventsFromDb(search);
+
+    return res.status(200).json({
+        success: true,
+        message: "Events retrieved successfully",
+        data: result.rows
     });
-  } catch (error: any) {
-    res.status(500).json({
-      success: false,
-      message: error?.message,
-      error: error,
-    });
-  }
 };
 
 
+// GET SINGLE EVENT
 const getSingleEvent = async (req: Request, res: Response) => {
-  try {
-    const { id } = req.params; // req.params.id
-    const result = await eventService.getSingleEventFromDB(id as string);
-    // console.log(result);
 
-    if (result.rowCount === 0) {
-      res.status(404).json({
-        success: false,
-        message: "User not found!!",
-      });
+    const id = parseEventId(req.params.id);
+
+    const result = await eventService.getSingleEventFromDB(id);
+
+    if (result.rows.length === 0) {
+        throw new AppError("Event not found", 404);
     }
 
-    res.status(200).json({
-      success: true,
-      message: "Event retrived successfully!",
-      data: result.rows[0],
+    return res.status(200).json({
+        success: true,
+        message: "Event retrieved successfully",
+        data: result.rows[0]
     });
-  } catch (error: any) {
-    res.status(500).json({
-      success: false,
-      message: error?.message,
-      error: error,
-    });
-  }
 };
 
 
-
+// UPDATE EVENT
 const updateEvent = async (req: Request, res: Response) => {
-  try {
-    const { id } = req.params;
-    const result = await eventService.updateEventFromDB(req.body, id as string);
-    // console.log(result);
 
-    if (result.rowCount === 0) {
-      res.status(404).json({
-        success: false,
-        message: "Event not found!!",
-      });
+    if (!req.user) {
+        throw new AppError("Unauthorized", 401);
     }
 
-    res.status(200).json({
-      success: true,
-      message: "Event updated successfully!",
-      data: result.rows[0],
+    const id = parseEventId(req.params.id);
+
+    const result = await eventService.updateEventFromDB(
+        req.body,
+        id,
+        req.user.id
+    );
+
+    return res.status(200).json({
+        success: true,
+        message: "Event updated successfully",
+        data: result.rows[0]
     });
-  } catch (error: any) {
-    res.status(500).json({
-      success: false,
-      message: error?.message,
-      error: error,
-    });
-  }
 };
 
 
+// DELETE EVENT
 const deleteEvent = async (req: Request, res: Response) => {
-  try {
-    const { id } = req.params;
-    const result = await eventService.deleteEventFromDB(id as string);
-    // console.log(result);
 
-    if (result.rowCount === 0) {
-      res.status(404).json({
-        success: false,
-        message: "Event not found!!",
-      });
+    if (!req.user) {
+        throw new AppError("Unauthorized", 401);
     }
 
-    res.status(200).json({
-      success: true,
-      message: "Event deleted successfully!",
-      // data: result.rows[0],
-    });
-  } catch (error: any) {
-    res.status(500).json({
-      success: false,
-      message: error?.message,
-      error: error,
-    });
-  }
-};
+    const id = parseEventId(req.params.id);
 
+    await eventService.deleteEventFromDB(
+        id,
+        req.user.id
+    );
+
+    return res.status(200).json({
+        success: true,
+        message: "Event deleted successfully",
+        data: null
+    });
+};
 
 
 export const eventController = {
-  createEvent,
-  getAllEvents,
-  getSingleEvent,
-  updateEvent,
-  deleteEvent
-}
+    createEvent,
+    getAllEvents,
+    getSingleEvent,
+    updateEvent,
+    deleteEvent
+};
