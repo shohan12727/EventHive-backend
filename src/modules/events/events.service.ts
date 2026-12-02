@@ -1,15 +1,6 @@
 
 import { pool } from "../../db";
-
-interface CreateEventPayload {
-    title: string;
-    description: string;
-    category: string;
-    date: string;
-    location: string;
-    total_seats: number;
-    price: number;
-}
+import type { CreateEventPayload, UpdateEventPayload } from "../../types/type";
 
 const createEventIntoDb = async (
     payload: CreateEventPayload,
@@ -107,7 +98,7 @@ const getSingleEventFromDB = async (id: string) => {
 
 
 
-const updateEventFromDB = async (payload: any, id: string) => {
+const updateEventFromDB = async (payload: UpdateEventPayload, id: string) => {
     const {
         title,
         description,

@@ -1,6 +1,5 @@
 import type { NextFunction, Request, Response } from "express";
-
-export type UserRole = "attendee" | "organizer";
+import type { UserRole } from "../types/type";
 
 export const authorizeRole = (...allowedRoles: readonly UserRole[]) => {
     return (req: Request, res: Response, next: NextFunction) => {

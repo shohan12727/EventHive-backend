@@ -1,12 +1,10 @@
 import { pool } from "../../db";
+import type { CreateBookingPayload } from "../../types/type";
 
 // Create booking
 
 const createBookingIntoDB = async (
-    payload: {
-        event_id: number;
-        tickets_booked: number;
-    },
+    payload: CreateBookingPayload,
     attendee_id: number
 ) => {
     const { event_id, tickets_booked } = payload;

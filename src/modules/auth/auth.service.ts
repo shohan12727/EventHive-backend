@@ -2,27 +2,7 @@ import bcrypt from "bcryptjs";
 import jwt, { type SignOptions } from "jsonwebtoken";
 import { pool } from "../../db";
 import config from "../../config";
-
-type UserRole = "attendee" | "organizer";
-
-interface SignupInput {
-    name: string;
-    email: string;
-    password: string;
-    role?: UserRole;
-}
-
-interface LoginUser {
-    id: number;
-    name: string;
-    email: string;
-    role: UserRole;
-}
-
-interface ValidationError {
-    field: string;
-    message: string;
-}
+import type { LoginUser, SignupInput, ValidationError } from "../../types/type";
 
 
 export class AppError extends Error {

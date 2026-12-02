@@ -1,4 +1,4 @@
-import type { UserRole } from "./role.middleware";
+import type { UserRole } from "../types/type";
 
 declare global {
   namespace Express {

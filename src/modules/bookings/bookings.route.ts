@@ -12,7 +12,4 @@ router.patch("/:id/cancel",authenticate,authorizeRole("organizer","attendee"),bo
 
 
 
-
-
-
 export const bookingRouter = router;

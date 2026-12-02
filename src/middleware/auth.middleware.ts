@@ -1,7 +1,7 @@
 import type { NextFunction, Request, Response } from "express";
 import jwt, { type JwtPayload } from "jsonwebtoken";
 import config from "../config";
-import type { UserRole } from "./role.middleware";
+import type { UserRole } from "../types/type";
 
 const isAuthenticatedUser = (
     payload: string | JwtPayload,
