@@ -56,8 +56,8 @@ The application follows a modular architecture, separating routes, controllers, 
 ### 1. Clone the repository
 
 ```bash
-git clone https://github.com/yourusername/eventhive-api.git
-cd eventhive-api
+git clone https://github.com/shohan12727/EventHive-backend.git
+cd EventHive-backend
 ```
 
 ### 2. Install dependencies
@@ -71,7 +71,7 @@ npm install
 Create a `.env` file in the root directory.
 
 ```env
-PORT=5000
+PORT= portNumber
 DATABASE_URL=your_postgresql_connection_string
 JWT_SECRET=your_secret_key
 JWT_EXPIRES_IN=7d
@@ -129,9 +129,7 @@ npm start
 
 Protected endpoints require a JWT token.
 
-```http
-Authorization: Bearer YOUR_JWT_TOKEN
-```
+
 
 Both Bearer and raw JWT token formats are supported.
 
@@ -158,9 +156,8 @@ Database integrity is maintained using primary keys, foreign keys, unique constr
 
 | Resource | Link |
 |---|---|
-| Live Backend | YOUR_DEPLOYMENT_URL |
-| GitHub Repository | YOUR_GITHUB_REPOSITORY |
-| Database | NeonDB / PostgreSQL |
+| Live Backend | https://event-hive-backend-alpha.vercel.app |
+| GitHub Repository | https://github.com/shohan12727/EventHive-backend |
 
 ## 🎤 Technical Interview Video
 
